@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 3
+names: ['fist', 'open-palm', 'point']
+
+roboflow:
+  workspace: akerke-zhumabekova
+  project: airdraw-custom-test
+  version: 1
+  license: Private
+  url: https://app.roboflow.com/akerke-zhumabekova/airdraw-custom-test/1
