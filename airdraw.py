@@ -36,7 +36,7 @@ while True:
         canvas = np.zeros_like(frame)
 
     # Recognize gesture with YOLO
-    result = model.predict(frame, conf=0.4, verbose=False)[0]
+    result = model.predict(frame, imgsz=640, conf=0.2732732732732733, iou=0.7, verbose=False)[0]
 
     gesture = None
     if len(result.boxes) > 0:
@@ -66,9 +66,6 @@ while True:
     if gesture == "open-palm":
         canvas[:] = 0
 
-    if gesture == "thumbs-up":
-        filename = f"airdraw_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
-        cv2.imwrite(filename, canvas)
 
     # Display drawing over camera feed
     display = cv2.addWeighted(frame, 1, canvas, 0.8, 0)
@@ -85,7 +82,14 @@ while True:
 
     cv2.imshow("AirDraw AI", display)
 
-    if cv2.waitKey(1) & 0xFF == ord("q"):
+    key = cv2.waitKey(1) & 0xFF
+
+    if key == ord("s"):
+        filename = f"airdraw_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+        cv2.imwrite(filename, canvas)
+        print(f"Drawing saved: {filename}")
+
+    if key == ord("q"):
         break
 
 cap.release()

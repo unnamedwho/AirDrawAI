@@ -1,293 +1,219 @@
+# AirDraw AI — Hand Gesture Detection
 
-# AirDraw AI — Hand Gesture Detection with YOLOv8
+**CSCI1409 Deep Learning | KBTU — Final Project, Option B**
 
-**CSCI1409 Deep Learning | KBTU**
-
-AirDraw AI is a hand gesture detection project using YOLOv8n. The model recognizes four hand gestures and can be used in a virtual drawing application with MediaPipe and OpenCV.
-
-The main goal of this project is to train an object detector, compare two learning rates, and evaluate the best model on unseen test images.
+AirDraw AI uses YOLOv8n to recognize three hand gestures and control a virtual drawing application. The experiment investigates whether increasing the training input size from 640 to 800 improves detection on custom phone photos.
 
 ## 1. Dataset
 
-**Dataset:** Hand Gesture Detection Base  
-**Source:** [Roboflow](https://universe.roboflow.com/akerke-zhumabekova/hand-gesture-detection-base-hehmh)  
-**Version:** 1  
-**Annotation format:** YOLO bounding boxes
+Training and validation data were obtained from [Hand Gesture Detection Base](https://universe.roboflow.com/akerke-zhumabekova/hand-gesture-detection-base-hehmh), version 1.
 
-The dataset contains **1,660 images** and four classes:
-
-- `fist`
-- `open-palm`
-- `point`
-- `thumbs-up`
-
-### Dataset Split
+Images containing the fourth class, thumbs-up, were excluded.
 
 | Split | Images |
 |---|---:|
-| Training | 1,162 |
-| Validation | 332 |
-| Testing | 166 |
-| **Total** | **1,660** |
+| Training | 834 |
+| Validation | 245 |
+| Custom test | 80 |
 
-The dataset contains both annotated hand gestures and background images.
+The custom test dataset was collected and manually annotated separately in Roboflow using YOLO bounding boxes.
 
-We checked the dataset for missing labels, invalid bounding boxes, and exact duplicates between the splits. No exact duplicate images were found across the splits.
+| Class | ID | Test bounding boxes |
+|---|---:|---:|
+| fist | 0 | 23 |
+| open-palm | 1 | 23 |
+| point | 2 | 24 |
+| Total | | 70 |
 
-Some annotations appear inaccurate or shifted, which may affect detection performance.
+The test set also contains 10 negative images without target gestures.
 
-**Dataset usage terms:** Refer to the license and usage conditions published on the Roboflow dataset page.
+All 80 custom images are used only for testing. Roboflow exported them into three folders containing 1, 1 and 78 images. These folders are combined during evaluation; none of the custom images is used for training or validation.
 
-## 2. Model and Training
+### Labeling convention
 
-We used the pretrained **YOLOv8n** object detection model from Ultralytics.
+- fist: closed hand.
+- open-palm: open hand with extended fingers.
+- point: extended index finger.
+- A bounding box covers the visible hand and fingers.
+- Images without a target gesture have empty labels.
+- Ambiguous gestures should be reviewed before labeling.
 
-YOLOv8n was selected because it is lightweight and suitable for training with limited computing resources.
+## 2. Training
 
-### Training Configuration
+The model is initialized using pretrained YOLOv8n weights.
 
-| Parameter | Value |
+| Setting | Value |
 |---|---|
 | Framework | Ultralytics 8.4.215 |
-| Initial weights | `yolov8n.pt` |
-| Image size | 640 × 640 |
-| Batch size | 16 |
-| Optimizer | AdamW |
-| Momentum | 0.9 |
 | Epochs | 20 |
-| Random seed | 42 |
-| Device | NVIDIA Tesla T4 (Google Colab) |
-| Number of classes | 4 |
+| Batch size | 16 |
+| Optimizer | Auto |
+| Seeds | 0, 1, 2 |
+| GPU | NVIDIA Tesla T4 |
+| Classes | 3 |
 
-Both models were trained using the same dataset and pretrained weights.
+Baseline: 640 x 640 input size.
 
-## 3. Controlled Experiment
+Experiment: 800 x 800 input size.
 
-We performed two experiments to investigate the effect of learning rate on YOLOv8n performance.
+Both configurations use the same fixed training budget. Only input size is intentionally changed between corresponding runs.
 
-**Hypothesis:** Reducing the learning rate may improve detection performance by allowing more gradual weight updates.
+## 3. Test results
 
-- **Experiment 1 — Baseline:** Learning rate = 0.00125
-- **Experiment 2 — Lower LR:** Learning rate = 0.000625
+Confidence thresholds were selected on validation using the mean class F1 curve.
 
-Only the learning rate was intentionally changed. All other training settings remained the same.
+| Input size | Seed | Precision | Recall | mAP@50 |
+|---|---:|---:|---:|---:|
+| 640 | 0 | 73.42% | 82.86% | 85.17% |
+| 640 | 1 | 70.37% | 81.43% | 86.45% |
+| 640 | 2 | 77.22% | 87.14% | 87.89% |
+| 800 | 0 | 61.05% | 82.86% | 83.86% |
+| 800 | 1 | 83.78% | 88.57% | 88.96% |
+| 800 | 2 | 73.56% | 91.43% | 91.36% |
 
-### Validation Results
+### Main comparison
 
-| Metric | Baseline | Lower LR |
+| Input size | Mean mAP@50 | Standard deviation |
 |---|---:|---:|
-| Precision | 78.93% | **80.15%** |
-| Recall | 67.59% | **69.40%** |
-| mAP@0.50 | 75.84% | **76.38%** |
-| mAP@0.50:0.95 | 52.55% | **53.58%** |
+| 640 | 86.51% | 1.36% |
+| 800 | 88.06% | 3.83% |
 
-The lower learning rate achieved slightly better results on the validation dataset.
+Increasing the resolution improved mean test mAP@50 by 1.55 percentage points but produced greater variation across seeds.
 
-The improvement in mAP@0.50 was approximately 0.54 percentage points.
+### Selected model
 
-However, this is a small improvement and does not prove that lower learning rates always perform better.
+The deployment model is size640_seed2, selected using validation mAP@50 rather than test performance.
 
-### Final Model Selection
+- Validation mAP@50: 85.28%
+- Test mAP@50: 87.89%
+- Confidence threshold: 0.273273
+- NMS IoU: 0.7
+- Evaluation IoU: 0.5
 
-We selected **Experiment 2 (Lower LR)** because it achieved higher validation mAP scores.
+[Download selected model weights](models/best.pt).
 
-The best checkpoint was saved as:
+## 4. Loss curves
 
-`models/best.pt`
+![Training and validation loss](results/loss_curves.png)
 
-The test dataset was not used to select the final model.
+Individual training logs, configurations, plots and checkpoints are available in the experiments directory.
 
-## 4. Final Test Results
+## 5. Failure analysis
 
-The selected model was evaluated on the held-out test dataset.
+The selected model produced 18 false positives and 9 false negatives on the custom test set.
 
-**Test dataset:** 166 images and 156 annotated objects.
-
-| Metric | Result |
+| Error category | Count |
 |---|---:|
-| Precision | **86.26%** |
-| Recall | **69.81%** |
-| mAP@0.50 | **79.91%** |
-| mAP@0.50:0.95 | **58.90%** |
+| Wrong class | 15 |
+| False box | 3 |
+| Missed object | 9 |
 
-### Evaluation Settings
+There are 27 error events across 21 images. A wrong-class prediction can also result in a missed ground-truth object.
 
-| Parameter | Value |
-|---|---|
-| Dataset split | Test |
-| Image size | 640 |
-| Confidence threshold | 0.001 |
-| NMS IoU threshold | 0.7 |
-| Device | NVIDIA Tesla T4 |
+Potential causes include gesture similarity, cluttered backgrounds, shadows and overlapping predictions.
 
-### Metric Explanation
+![Failure examples 1](results/failure_examples_1.png)
 
-- **Precision:** Measures how many predicted detections are correct.
-- **Recall:** Measures how many actual objects were successfully detected.
-- **mAP@0.50:** Measures average detection precision across all classes at an IoU threshold of 0.50.
-- **mAP@0.50:0.95:** Measures average precision across multiple IoU thresholds from 0.50 to 0.95.
+![Failure examples 2](results/failure_examples_2.png)
 
-The `point` gesture achieved the best detection performance, while `thumbs-up` remained the most challenging class.
+![Failure examples 3](results/failure_examples_3.png)
 
-## 5. Prediction Examples
+Green boxes show ground truth. Red boxes show model predictions.
 
-The following image shows predictions on five test images, including bounding boxes, predicted gesture classes, and confidence scores.
+## 6. Negative result
 
-![Prediction Examples](results/predictions.png)
+The 800-pixel configuration reduced validation mAP@50 for all three seeds compared with 640 pixels. It also reduced test performance for seed 0.
 
-## 6. Failure Analysis
+Higher resolution does not guarantee better generalization.
 
-We compared predicted bounding boxes with ground-truth annotations.
+## 7. Reproduce experiments
 
-Green boxes represent the ground truth, while red boxes represent YOLO predictions.
+[Open Google Colab notebook](https://colab.research.google.com/github/unnamedwho/AirDrawAI/blob/main/AirDraw_colab.ipynb)
 
-![Failure Analysis](results/failure_analysis.png)
+The notebook contains dataset preparation, training, validation, confidence selection, test evaluation and failure analysis.
 
-### Failure 1 — Incorrect Fist Localization
+Use a fresh GPU runtime and configure ROBOFLOW_API_KEY in Colab Secrets. Reproducing dataset preparation requires access to the Roboflow projects.
 
-The predicted bounding box was positioned below the actual fist. The ground-truth annotation was also shifted away from the hand.
+Training environment:
+- Python 3.13.18
+- PyTorch 2.14.1+cu130
+- CUDA 13.0
+- NVIDIA Tesla T4
 
-### Failure 2 — Incorrect Thumbs-Up Localization
+Pinned dependencies are recorded in requirements.txt.
 
-The predicted bounding box covered part of the background instead of accurately surrounding the hand.
+The exact configurations are saved in the experiments directory.
 
-### Failure 3 — Inaccurate Open-Palm Bounding Box
+### Recompute test metrics without model inference
 
-The model recognized the open-palm gesture but did not accurately cover the entire hand with its bounding box.
+```bash
+python results/evaluate.py
+```
 
-### Possible Causes
+The evaluation reads saved ground-truth boxes and predicted boxes with confidence scores.
 
-- Inaccurate ground-truth annotations
-- Different hand positions and orientations
-- Background variations
-- Limited examples of certain gestures
+mAP@50 is calculated using 101-point interpolated average precision. Precision and recall are micro-averaged at the validation-selected thresholds.
 
-### Suggested Improvement
+[Experiment log](results/experiment_log.csv)
 
-A practical improvement would be to review and correct inaccurate annotations before retraining the model.
+[Test results](results/test_results.csv)
 
-## 7. Google Colab
-
-The project includes a Google Colab notebook that demonstrates the complete object detection workflow.
-
-**[Open in Google Colab](https://colab.research.google.com/github/unnamedwho/AirDrawAI/blob/main/AirDraw_colab.ipynb)**
-
-The notebook includes:
-
-1. Installing dependencies
-2. Downloading the dataset from Roboflow
-3. Checking dataset information
-4. Training the baseline model
-5. Training a second model with a lower learning rate
-6. Comparing validation results
-7. Evaluating the selected model on the test set
-8. Visualizing predictions and analyzing errors
-
-### Running the Colab Notebook
-
-1. Open the notebook using the link above.
-2. Select **Runtime → Change runtime type → T4 GPU**.
-3. Add your own Roboflow API key in **Colab Secrets** under `ROBOFLOW_API_KEY`.
-4. Enable notebook access to the secret.
-5. Run the notebook cells in order.
-
-The dataset is downloaded automatically, so local dataset files are not required.
-
-## 8. Local Setup
-
-Clone the repository:
+## 8. Local application
 
 ```bash
 git clone https://github.com/unnamedwho/AirDrawAI.git
 cd AirDrawAI
-```
-
-Create a Python virtual environment:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-To run the gesture detection and virtual drawing application:
-
-```bash
+conda create -n airdraw-app python=3.11 -y
+conda activate airdraw-app
+python -m pip install -r requirements-app.txt
 python airdraw.py
 ```
 
-The application uses:
-
-- **YOLOv8n** to recognize hand gestures
-- **MediaPipe** to track the index fingertip
-- **OpenCV** to display the camera and drawing canvas
-
-### Gesture Controls
-
-| Gesture | Action |
+| Gesture or key | Action |
 |---|---|
 | Point | Draw |
-| Fist | Stop drawing |
-| Open Palm | Clear canvas |
-| Thumbs Up | Save drawing |
+| Fist | Pause drawing |
+| Open palm | Clear canvas |
+| S | Save drawing |
+| Q | Quit |
 
-Press **Q** to close the application.
+YOLO recognizes the gesture, MediaPipe tracks the fingertip, and OpenCV displays the camera and drawing canvas. Webcam access is required.
 
-A working webcam and camera permissions are required.
+## 9. One-cell inference demo
 
-## 9. Model Weights
-
-The final trained model is stored at:
-
-`models/best.pt`
-
-This checkpoint comes from the lower-learning-rate experiment trained in Google Colab.
-
-It can be loaded using:
+The following cell can be executed in a fresh Google Colab notebook without retraining:
 
 ```python
-from ultralytics import YOLO
+!pip install -q ultralytics==8.4.215
+!git clone https://github.com/unnamedwho/AirDrawAI.git /content/airdraw-demo
 
-model = YOLO("models/best.pt")
+from ultralytics import YOLO
+from google.colab import files
+
+model = YOLO("/content/airdraw-demo/models/best.pt")
+
+for filename in files.upload():
+    result = model.predict(
+        filename,
+        imgsz=640,
+        conf=0.2732732732732733,
+        iou=0.7
+    )[0]
+    result.show()
 ```
 
-The model was trained to detect four hand gesture classes.
+Upload a new image outside the training, validation and test datasets.
 
 ## 10. Limitations
 
-Although the model achieved promising test results, several limitations remain:
+- The custom test dataset contains only 80 images.
+- Similar hand gestures can be confused.
+- Background objects can cause false detections.
+- Webcam performance depends on lighting, camera quality and hand-tracking stability.
 
-- Some dataset annotations contain inaccurate bounding boxes.
-- The thumbs-up gesture is more difficult to recognize.
-- The test dataset contains only 166 images.
-- Performance on real-time webcam images may differ from test performance.
-- The drawing application depends on stable hand tracking and gesture recognition.
+## 11. Tools and AI assistance
 
-Future improvements could include better annotations, more diverse training images, and improved gesture stabilization for real-time drawing.
+Ultralytics, Roboflow, Google Colab, MediaPipe and OpenCV were used.
 
-## 11. Tools and Acknowledgments
+ChatGPT was used for explanations, code suggestions, debugging, documentation review and organizational cleanup of the notebook.
 
-- [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)
-- [Roboflow](https://roboflow.com/)
-- [Google Colab](https://colab.research.google.com/)
-- [MediaPipe](https://developers.google.com/mediapipe)
-- [OpenCV](https://opencv.org/)
-
-AI assistance was used for coding support, debugging, and documentation. Model training, evaluation, and experiment testing were performed as part of the university project.
-
-## 12. Conclusion
-
-This project successfully fine-tuned YOLOv8n to detect four hand gestures.
-
-Two learning rates were compared under controlled training settings.
-
-The lower-learning-rate model achieved slightly better validation performance and was selected for final testing.
-
-The selected model achieved **79.91% mAP@0.50** on the held-out test dataset.
-
-The trained detector can also be integrated with MediaPipe and OpenCV to create a gesture-controlled virtual drawing application.
